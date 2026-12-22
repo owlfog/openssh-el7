@@ -1,5 +1,7 @@
 # OpenSSH 10.6p2 для CentOS 7
 
+[![Build RPM and publish yum repo](https://github.com/owlfog/openssh-el7/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/owlfog/openssh-el7/actions/workflows/pages.yml)
+
 Сборка для x86_64. OpenSSH 10 устанавливается рядом со штатным OpenSSH.
 После запуска служба `sshd10` слушает порт `2222` на всех сетевых интерфейсах.
 Штатный `sshd` продолжает работать на порту `22`.
