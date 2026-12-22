@@ -1,0 +1,103 @@
+%global debug_package %{nil}
+%global rootdir /opt/ssh10
+%global confdir /etc/ssh10
+%global sslver 3.5.10
+
+Name:           ssh10
+Version:        10.6p2
+Release:        @RELEASE@%{?dist}.rhcustom
+Summary:        Parallel OpenSSH 10 client tools for CentOS 7
+License:        BSD and ISC and Apache-2.0
+URL:            https://www.openssh.org/
+Vendor:         Rosa Khutor
+Packager:       DevOps/Rosa Khutor
+ExclusiveArch:  x86_64
+Source0:        https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-%{version}.tar.gz
+Source1:        https://github.com/openssl/openssl/releases/download/openssl-%{sslver}/openssl-%{sslver}.tar.gz
+Source2:        ssh_config
+Source3:        sshd_config
+Source4:        sshd10.service
+BuildRequires:  gcc, make, perl-core, zlib-devel, pam-devel, libselinux-devel, systemd
+Provides:       bundled(openssl) = %{sslver}
+
+%description
+OpenSSH client tools with a private static libcrypto and separate configuration.
+
+%package server
+Summary:        Parallel OpenSSH daemon with hybrid key exchange and signatures
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+# Use the CentOS PAM stack, sshd account and privilege separation directory.
+Requires:       openssh-server, systemd
+Provides:       bundled(openssl) = %{sslver}
+
+%description server
+Separate sshd10 service. Installation does not start or enable the daemon.
+
+%prep
+%setup -q -n openssh-%{version} -a 1
+cp openssl-%{sslver}/LICENSE.txt LICENSE.openssl
+
+%build
+pushd openssl-%{sslver}
+./Configure linux-x86_64 no-shared no-module no-dso no-tests -fPIC \
+    --prefix=%{rootdir} --openssldir=%{confdir}/openssl
+make %{?_smp_mflags} build_generated
+make %{?_smp_mflags} libcrypto.a
+popd
+
+CFLAGS="%{optflags} -std=gnu99" LDFLAGS="-pthread -Wl,-z,relro,-z,now" \
+./configure --prefix=%{rootdir} --sysconfdir=%{confdir} \
+    --with-ssl-dir="$PWD/openssl-%{sslver}" --without-rpath \
+    --with-pam --with-pam-service=sshd --with-selinux \
+    --with-privsep-path=/var/empty/sshd --with-privsep-user=sshd
+make %{?_smp_mflags}
+
+%install
+make install-nosysconf DESTDIR=%{buildroot}
+install -Dm644 %{SOURCE2} %{buildroot}%{confdir}/ssh_config
+install -Dm600 %{SOURCE3} %{buildroot}%{confdir}/sshd_config
+install -d -m755 %{buildroot}%{confdir}/sshd_config.d
+install -Dm644 %{SOURCE4} %{buildroot}%{_unitdir}/sshd10.service
+# No setuid helper for host-based authentication.
+rm -f %{buildroot}%{rootdir}/libexec/ssh-keysign %{buildroot}%{rootdir}/share/man/man8/ssh-keysign.8
+
+%check
+./ssh -V 2>&1 | grep -F 'OpenSSH_%{version}, OpenSSL %{sslver}'
+make %{?_smp_mflags} unit
+
+%post server
+systemctl daemon-reload >/dev/null 2>&1 || :
+
+%preun server
+%systemd_preun sshd10.service
+
+%postun server
+%systemd_postun sshd10.service
+
+%files
+%license LICENCE LICENSE.openssl
+%dir %{rootdir}
+%dir %{confdir}
+%config(noreplace) %{confdir}/ssh_config
+%{rootdir}/bin
+%dir %{rootdir}/libexec
+%{rootdir}/libexec/ssh-*-helper
+%dir %{rootdir}/share
+%dir %{rootdir}/share/man
+%{rootdir}/share/man/man1
+%dir %{rootdir}/share/man/man5
+%{rootdir}/share/man/man5/ssh_config.5*
+%dir %{rootdir}/share/man/man8
+%{rootdir}/share/man/man8/ssh-*-helper.8*
+
+%files server
+%dir %{confdir}/sshd_config.d
+%config(noreplace) %{confdir}/sshd_config
+%{_unitdir}/sshd10.service
+%{rootdir}/sbin
+%{rootdir}/libexec/sshd-*
+%{rootdir}/libexec/sftp-server
+%{rootdir}/share/man/man5/sshd_config.5*
+%{rootdir}/share/man/man5/moduli.5*
+%{rootdir}/share/man/man8/sshd.8*
+%{rootdir}/share/man/man8/sftp-server.8*

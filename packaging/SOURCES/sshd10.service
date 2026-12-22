@@ -1,0 +1,16 @@
+[Unit]
+Description=OpenSSH 10 server
+After=network.target
+
+[Service]
+Type=simple
+ExecStartPre=/opt/ssh10/sbin/sshd -t
+ExecStart=/opt/ssh10/sbin/sshd -D
+ExecReload=/opt/ssh10/sbin/sshd -t
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=process
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
